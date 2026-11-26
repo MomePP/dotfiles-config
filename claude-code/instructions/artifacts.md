@@ -19,7 +19,7 @@ Pick the location by who needs the file and for how long:
 | This worktree, rerun during the current work | `.claude/test/` | hardware test scripts, host harnesses, probe and measurement scripts |
 | Shared across worktrees, sessions or agents | `/tmp` | build and board locks, handoff files between checkouts |
 | Needed after this work ends, or by other worktrees | commit it (`test/`, `scripts/`) | a harness a knowledge file depends on |
-| Device backups, kept until the user drops them | main checkout's `.claude/backups/` | flash images before a write (see Hardware) |
+| Device backups, made only when the user asks, kept until the user drops them | main checkout's `.claude/backups/` | flash images |
 
 - Paths are relative to the checkout you are working in, so each worktree
   keeps its own `.claude/tmp/` and `.claude/test/`.

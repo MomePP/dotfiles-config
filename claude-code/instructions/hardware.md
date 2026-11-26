@@ -11,8 +11,10 @@ When the work flashes, configures or tests a physical device:
   renumber.
 - Leave alone any device the user is using. Take the device's shared lock
   (Coordinated work) before touching it.
-- Before any write, back up every region it touches to the main checkout's
-  `.claude/backups/<device-serial>/`, with a checksum next to each image.
-  Not a scratch worktree (removing the worktree deletes it), `.claude/tmp/`
-  (deleted when work lands) or `/tmp` (wiped on reboot).
-- Restore afterwards and check that the checksums match.
+- No firmware backup before a write and no restore afterwards (owner,
+  2026-11-27: the boards are development boards, and backups and restores
+  only cost tokens and build and flash time). Leave each board on the last
+  image the work needed.
+- End every board session by listing what each board touched now runs:
+  serial number, repo, commit, build env, coffee or not, any throwaway code
+  in it (probes, hang watches), and whether it answers over USB.
