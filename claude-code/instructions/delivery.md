@@ -23,6 +23,11 @@ agent does the work or a coordinator runs several:
    `rm -rf`, then delete the local branch, and report what was removed. A
    session that ends before the merge lists its open checkouts in its
    report or handoff instead.
+   Review, audit, bench and test checkouts go as soon as their job ends,
+   not at the merge. Paseo workspaces are the user's and stay; every
+   other checkout an agent or subagent made counts here, because the user
+   cannot see them (user, 2026-11-27). Keep shared tools (a build core,
+   a toolchain) outside every checkout.
 
 A review verdict of FIX means new commits, then a re-review of only the fix
 range.
