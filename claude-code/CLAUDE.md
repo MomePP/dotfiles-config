@@ -23,3 +23,5 @@
 @~/.config/claude-code/instructions/ci-minutes.md
 
 @~/.config/claude-code/instructions/file-paths.md
+
+@~/.config/claude-code/instructions/genui-tables.md
