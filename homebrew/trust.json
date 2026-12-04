@@ -1,6 +1,6 @@
 {
   "trustedtaps": [
-    "momepp/formulae",
+    "momepp/tap",
     "nikitabobko/tap",
     "oven-sh/bun",
     "supabase/tap",

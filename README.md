@@ -58,9 +58,9 @@ The installer leaves these out on purpose:
 
 ```bash
 chsh -s /bin/zsh
-brew trust nikitabobko/tap
+brew trust nikitabobko/tap momepp/tap
 brew install --cask ghostty@tip font-maple-mono-nf
-brew install momepp/formulae/aerospace-swipe
+brew install momepp/tap/aerospace-swipe
 git clone https://github.com/tmux-plugins/tpm ~/.config/tmux/plugins/tpm
 ```
 
