@@ -88,7 +88,9 @@ the subagents do the work.
   - A notes-keeper agent, when there is one, keeps the decision record.
   - Subagents may not see these instructions (OMP subagents get none of
     them). Each brief states the rules that bind it: the absolute worktree
-    path, one commit per item, no push, and which gate steps it runs.
+    path, one commit per item, no push, which gate steps it runs, and no
+    reference to another repository or person in what it writes (see
+    external-references).
 - **One writer per worktree.**
   - Read-only reviewers and auditors get their own detached checkout of the
     commit under review. The coordinator removes it once the verdict is in.

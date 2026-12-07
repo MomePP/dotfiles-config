@@ -25,3 +25,5 @@
 @~/.config/claude-code/instructions/file-paths.md
 
 @~/.config/claude-code/instructions/genui-tables.md
+
+@~/.config/claude-code/instructions/external-references.md
