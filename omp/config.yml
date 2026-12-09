@@ -60,6 +60,25 @@ task:
     poteto-agent: "@opus"
     thermo-nuclear-review-subagent: "@opus"
     thermo-nuclear-code-quality-review-subagent: "@opus"
+  agentCompactionThresholdOverrides:
+    scout: 400000
+    sonic: 400000
+    task: 400000
+    task-haiku: 400000
+    task-sonnet: 400000
+    task-opus: 400000
+    reviewer: 400000
+    security-reviewer: 400000
+    refuter: 400000
+    debugger: 400000
+    researcher: 400000
+    comment-sicko: 400000
+    poteto-agent: 400000
+    poteto-haiku: 400000
+    poteto-sonnet: 400000
+    poteto-opus: 400000
+    thermo-nuclear-review-subagent: 400000
+    thermo-nuclear-code-quality-review-subagent: 400000
 tui:
   textSizing: true
   tight: false
@@ -82,7 +101,7 @@ display:
 compaction:
   idleEnabled: true
   modelThresholds:
-    anthropic/*: f900000
+    anthropic/*: f750000
 dev:
   autoqa: false
 update:
