@@ -331,13 +331,13 @@ M.keys = function()
                     final_id = last_checked_id
                 end
 
-                snacks.terminal.toggle(nil, vim.tbl_deep_extend('force', terminal_toggle_opts, {
+                snacks.terminal.focus(nil, vim.tbl_deep_extend('force', terminal_toggle_opts, {
                     count = final_id
                 }))
             end
         },
-        { terminal_keymap.lazygit,              function() snacks.terminal.toggle('lazygit') end },
-        { terminal_keymap.lazygit_file_history, function() snacks.terminal.toggle('lazygit -f ' .. vim.fn.expand('%')) end }
+        { terminal_keymap.lazygit,              function() snacks.terminal.focus('lazygit') end },
+        { terminal_keymap.lazygit_file_history, function() snacks.terminal.focus('lazygit -f ' .. vim.fn.expand('%')) end }
     }
 end
 
