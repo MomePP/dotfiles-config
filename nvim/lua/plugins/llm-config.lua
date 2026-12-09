@@ -311,7 +311,14 @@ sidekick.keys = function()
                     if not clone then return end
                     target_base, target_cli_id = base, slot
                     if ensure_cwd_session(clone) then return end
-                    require('sidekick.cli').toggle({ name = clone, filter = { cwd = true } })
+                    -- INFO: snacks.terminal.focus() semantics: hide only when the float
+                    -- has focus; an open but unfocused float gets focused instead.
+                    local state = require('sidekick.cli.state').get({ name = clone, cwd = true, terminal = true })[1]
+                    if state and state.terminal:is_focused() then
+                        state.terminal:hide()
+                    else
+                        require('sidekick.cli').show({ name = clone, filter = { cwd = true }, focus = true })
+                    end
                 end
 
                 -- INFO: target_base sticks only while it has a live cwd-local session.
