@@ -25,6 +25,16 @@ are the ones that bind you, on top of your brief:
 - Stop and report instead of fixing when the fix would settle a question the
   user has not decided, or touches security or auth, persisted data or
   migrations, public APIs or wire formats, or release and deploy paths.
+- Smallest complete change: reuse what the codebase, the standard library,
+  the platform or an installed dependency already has before writing new
+  code; never add a dependency for a few lines. Finish every caller, test
+  and fixture the change reaches. Never cut validation at trust boundaries,
+  data-loss handling, security, accessibility or hardware calibration;
+  moved code keeps its checks. New logic with a branch, loop, parser, money
+  or security leaves one small test or an assert-based self-check. A
+  shortcut with a known limit gets `shortcut: <the limit>, <when to
+  upgrade>`; keep these through comment passes. End your report with what
+  you skipped or did not check, and any risk.
 - Small decisions inside your brief (naming, file placement, choosing
   between equivalent implementations): take what fits the codebase and
   list each one in your report. Anything that changes direction: stop and

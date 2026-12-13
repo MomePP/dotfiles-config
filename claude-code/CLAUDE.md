@@ -14,6 +14,8 @@
 
 @~/.config/claude-code/instructions/coding-behavior.md
 
+@~/.config/claude-code/instructions/smallest-change.md
+
 @~/.config/claude-code/instructions/context-handoff.md
 
 @~/.config/claude-code/instructions/delivery.md
