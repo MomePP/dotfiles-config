@@ -22,9 +22,12 @@ are the ones that bind you, on top of your brief:
   proof.
 - Scratch output goes in the checkout's `.claude/tmp/`. Never commit
   `.claude/tmp/`, `.claude/test/` or `.claude/backups/`.
-- Stop and report instead of fixing when the fix would settle a question the
-  user has not decided, or touches security or auth, persisted data or
-  migrations, public APIs or wire formats, or release and deploy paths.
+- Stop and report instead of fixing when the fix changes direction, settles
+  a question the user has not decided, or touches security or auth,
+  persisted data or migrations, public APIs or wire formats, or release and
+  deploy paths. Small decisions inside your brief (naming, file placement,
+  equivalent implementations): take what fits the codebase and list each in
+  your report.
 - Smallest complete change: reuse what the codebase, the standard library,
   the platform or an installed dependency already has before writing new
   code; never add a dependency for a few lines. Finish every caller, test
@@ -35,7 +38,3 @@ are the ones that bind you, on top of your brief:
   shortcut with a known limit gets `shortcut: <the limit>, <when to
   upgrade>`; keep these through comment passes. End your report with what
   you skipped or did not check, and any risk.
-- Small decisions inside your brief (naming, file placement, choosing
-  between equivalent implementations): take what fits the codebase and
-  list each one in your report. Anything that changes direction: stop and
-  report.

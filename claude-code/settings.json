@@ -57,6 +57,24 @@
             "command": "/Users/momeppkt/.config/claude-code/hooks/deny-shell-commands.sh",
             "timeout": 10,
             "statusMessage": "Checking shell denylist..."
+          },
+          {
+            "type": "command",
+            "command": "/Users/momeppkt/.config/claude-code/hooks/command-rules.sh",
+            "timeout": 10,
+            "statusMessage": "Checking command rules..."
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/momeppkt/.config/claude-code/hooks/command-rules.sh",
+            "timeout": 10
           }
         ]
       }

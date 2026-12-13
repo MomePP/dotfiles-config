@@ -189,11 +189,15 @@ symlink_config "claude-code/skills" ~/.claude/skills
 # INFO: -- symlink OMP (oh-my-pi) global rules
 #
 # OMP does not read ~/.claude/CLAUDE.md by default; its user-level rules file is
-# ~/.omp/agent/AGENTS.md. omp/AGENTS.md adds the OMP tool mapping and pulls in
-# claude-code/CLAUDE.md via an `@` import, so the shared rules stay single-source.
+# ~/.omp/agent/AGENTS.md. omp/AGENTS.md adds the OMP agent roles and imports the
+# shared claude-code/instructions/ fragments, so the rules stay single-source.
 symlink_config "omp/AGENTS.md" ~/.omp/agent/AGENTS.md
-# OMP subagents never see AGENTS.md; this rule carries the rules they must follow.
-symlink_config "omp/rules/subagent-brief.md" ~/.omp/agent/rules/subagent-brief.md
+# OMP rules: subagent-brief carries what subagents must follow (they never see
+# AGENTS.md); the others fire on the command they guard. claude-code/hooks/
+# command-rules.sh shows the same files to Claude Code.
+for rule in "$config_path"/omp/rules/*.md; do
+    symlink_config "omp/rules/${rule##*/}" ~/.omp/agent/rules/"${rule##*/}"
+done
 # Shell guard: OMP's version of the claude-code/hooks/deny-*.sh PreToolUse hooks.
 symlink_config "omp/extensions/shell-guard.ts" ~/.omp/agent/extensions/shell-guard.ts
 

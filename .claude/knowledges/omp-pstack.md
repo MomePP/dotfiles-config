@@ -71,7 +71,13 @@ instead (as #45 did for v0.9.157); the next run closes the sync PR as empty.
   `omp/rules/subagent-brief.md` (linked to `~/.omp/agent/rules/`,
   `alwaysApply`, `agents: [task, task-*, poteto-*, sonic, sub]`, so the main
   session doesn't load it).
-- pstack policy (`claude-code/instructions/pstack-policy.md`): autonomy up to
+- Shared rules are two always-on fragments, `claude-code/instructions/coding.md`
+  and `delivery.md`. Command-bound rules (branch names, build load, CI
+  minutes, hardware, external references) are OMP TTSR rules in `omp/rules/`
+  (`condition` regex, `scope` on bash/eval): OMP injects one the first time a
+  tool call matches, subagents included; `claude-code/hooks/command-rules.sh`
+  denies the first matching Bash call per session with the same text.
+- pstack policy (`claude-code/instructions/delivery.md`): autonomy up to
   the merge (edits, commits, push, force-push of the work's own branch,
   opening a PR/MR, fixing CI); merging and arming auto-merge wait for the
   user. Cleanup gate before every PR/MR: `/deslop`, `/no-comments`, then a

@@ -1,120 +1,136 @@
-## Delivering a change
+## Delivery
 
-Every change headed for a PR or MR goes through these steps, whether one
-agent does the work or a coordinator runs several:
+Autonomy covers everything up to the merge, inside pstack playbooks too:
+edits, commits, pushing and force-pushing the work's own branch, opening the
+PR or MR, fixing CI. Do it, then report it.
 
-1. Commit after each item, one commit per item. Long runs can end on a
-   budget or rate limit; committed work survives that.
+1. One commit per item, made as each item finishes.
 2. Prove it on the real artifact: run it and exercise the changed path.
-3. The cleanup gate (pstack policy). Its passes must not change behavior:
-   prove that as below, or redo step 2.
-4. Push and open the PR or MR without asking (pstack policy), and report
-   it. If the change is visible, say what the user will see and how to
-   check it on the device or UI.
-5. Merge only on the user's word, after their review in the session.
-6. Once the PR or MR is merged or closed, remove every checkout made for
-   it: the work's worktree and each review, audit, bench or scratch
-   checkout. First check each one: no uncommitted change, no commit
-   missing from the remote, nothing kept only in `.claude/` (notes,
-   flash images), and no other checkout borrowing its git objects (a
-   submodule `objects/info/alternates` under the repo's
-   `.git/worktrees/` that points into it). A checkout that fails a check
-   goes to the user instead. Remove with `git worktree remove`, never
-   `rm -rf`, then delete the local branch, and report what was removed. A
-   session that ends before the merge lists its open checkouts in its
-   report or handoff instead.
-   Review, audit, bench and test checkouts go as soon as their job ends,
-   not at the merge. Paseo workspaces are the user's and stay; every
-   other checkout an agent or subagent made counts here, because the user
-   cannot see them (user, 2026-11-27). Keep shared tools (a build core,
-   a toolchain) outside every checkout.
+3. Cleanup gate, before a PR or MR opens (draft included) and before each
+   later push to it, in this order: `/deslop` as its own commit;
+   `/no-comments` with its accepted edits as its own commit; a `/code-review`
+   pass; then the build and tests. Scope: the whole branch diff before the
+   PR opens, the commits since the last gated push after that. Pushed commits
+   are never rewritten for it. The description says both passes ran, or why
+   one was skipped (docs-only, for example). A subagent preparing a PR runs
+   the first two and the build; its coordinator runs the review. A FIX
+   verdict means new commits and a re-review of only the fix range.
+4. Push and open the PR or MR without asking. Say what the user will see and
+   how to check it.
+5. Merge only on the user's word. Bring it to ready (gate done, review said
+   SHIP, CI green), report what changed and how to check it, then stop.
+   Never merge or arm auto-merge on your own; pushing straight to an
+   integration, release or hotfix branch counts as merging.
+6. After the merge or close, remove every checkout made for it: the
+   worktree and each review, audit, bench or scratch checkout. First check
+   each has no uncommitted change, no commit missing from the remote,
+   nothing kept only in `.claude/`, and no `objects/info/alternates` under
+   the repo's `.git/worktrees/` pointing into it; one that fails a check
+   goes to the user. Use `git worktree remove`, never `rm -rf`, then delete
+   the local branch and report what went. Review, audit, bench and test
+   checkouts go as soon as their job ends. Paseo workspaces are the user's
+   and stay. A session that ends before the merge lists its open checkouts.
+   Keep shared tools (a build core, a toolchain) outside every checkout.
 
-A review verdict of FIX means new commits, then a re-review of only the fix
-range.
+### Proof
 
-- **Prove that "no behavior change" is true.** Compiling is not proof for
-  refactors, deslop, comment passes or optimizations. Show identical output:
-  identical test output, byte- or pixel-identical renders, and an identical
-  binary where the build is reproducible. Measure performance before and
-  after with the same harness, and report the numbers with the method.
-- **Shared formats.** Changing anything other code reads (a wire or file
-  format, an API field, a config key, a register) means listing every reader
-  in every repo and changing them together. Another repo's side is its own
-  PR or MR; make it a draft if someone else owns that repo.
-- **User decisions.** Sort each decision first:
-  - **Direction change: wait for the user's reply.** It changes what the
-    work is for or how it is built: scope (adding or dropping a feature),
-    the design or architecture, behavior users or other code rely on, a
-    breaking change, a new dependency or cost, or a risky item (security
-    and auth, persisted data and migrations, public APIs and wire formats,
-    release, deploy and boot paths). Risky items stay the user's call even
-    after "do all". Present the choice as a short table (what changes for
-    users, the risk, a recommendation) and keep doing the work that does
-    not depend on it.
-  - **Small decision: decide and go.** It stays inside the agreed direction
-    and is cheap to undo: naming, file placement, choosing between
-    equivalent implementations, test layout, a default the user can change
-    later. Take what fits the codebase, or the recommended option, record
-    it, and list it in the report. For these, this overrides "if uncertain,
-    ask" in coding behavior; the pick is never silent.
-  - Unsure which kind it is: treat it as a direction change.
-  - An agent whose fix would settle an open user question stops and reports
-    instead of fixing.
-  - A "skip" cancels that work and removes its scratch files and worktree.
-- **Record every decision** when it is made, whoever made it: the date, the
-  choice, why, and the alternatives turned down. Use the project's run notes
-  if it keeps them (for example a notes branch); otherwise
-  `.claude/notes/<topic>.md` in the current worktree, created if missing.
-  Check merge and PR state against the forge before recording it. Commit
-  the notes with the work and push them with it.
-- **Reports to the user.**
-  - Plain words and short tables, with what changed for users first.
-  - Before-and-after numbers, and what is untested.
-  - Questions numbered at the end.
+- "No behavior change" (refactor, deslop, comment pass, optimization) needs
+  identical output: test output, byte- or pixel-identical renders, an
+  identical binary where the build is reproducible. Measure performance with
+  the same harness before and after; report the numbers and the method.
+- Changing anything other code reads (a wire or file format, an API field, a
+  config key, a register): list every reader in every repo and change them
+  together. Another repo's side is its own PR or MR, a draft if someone else
+  owns that repo.
 
-## Coordinated work
+### Decisions
 
-When a session runs work through subagents, the main agent coordinates and
-the subagents do the work.
+- **Direction change: wait for the user.** Scope, design or architecture,
+  behavior users or other code rely on, a breaking change, a new dependency
+  or cost, and risky items even after "do all": security and auth,
+  persisted data and migrations, public APIs and wire formats, release,
+  deploy and boot paths. Show a short table (what changes for users, the
+  risk, a recommendation) and keep doing the work that does not depend on
+  it. Unsure which kind: treat it as a direction change.
+- **Small decision: decide and go.** Naming, file placement, equivalent
+  implementations, test layout, a default the user can change later. Pick
+  what fits the codebase, record it, list it in the report.
+- An agent whose fix would settle an open user question stops and reports.
+  A "skip" cancels that work and removes its scratch files and worktree.
+- Record each decision when it is made: date, choice, why, alternatives
+  turned down. Use the project's run notes if it keeps them, else
+  `.claude/notes/<topic>.md`. Check merge and PR state against the forge
+  before recording it. Commit and push the notes with the work.
 
-- **Roles.**
-  - **Coordinator:** plans, dispatches, reads reports, integrates, talks to
-    the user, and runs every review and comment-sicko pass itself, so no
-    agent reviews its own work.
-  - **Subagents:** implement, review, audit and benchmark.
-  - Keep one long-lived agent per thread (implementer, bench, notes keeper)
-    and send it follow-ups instead of spawning a new one. When its context
-    is near full, start a fresh agent from its handoff file.
-  - A notes-keeper agent, when there is one, keeps the decision record.
-  - Subagents may not see these instructions (OMP subagents get none of
-    them). Each brief states the rules that bind it: the absolute worktree
-    path, one commit per item, no push, which gate steps it runs, and no
-    reference to another repository or person in what it writes (see
-    external-references).
-- **One writer per worktree.**
-  - Read-only reviewers and auditors get their own detached checkout of the
-    commit under review. The coordinator removes it once the verdict is in.
-  - Every checkout is made with `git worktree add` from the repo's main
-    checkout, never with a second `git clone` into a worktrees directory: a
-    clone's local branches and stashes are invisible to `git worktree list`
-    and to any sweep that relies on it.
-  - Parallel implementers on files that don't overlap work in their own
-    scratch worktrees and hand back commits or patches. The coordinator
-    integrates them once the main tree's writer is done.
-- **Shared locks** guard devices. Take one with
-  `mkdir /tmp/<repo>-<resource>.lock`, then write an `owner` file inside
-  naming the agent, worktree, task and start time; remove the directory
-  when done. A lock whose agent is no longer running is stale: confirm that
-  before removing it, and never remove a live agent's lock. Builds use the
-  `flock` lock of the build-load rule instead.
-- **After a failed agent**, check its worktree, the locks and any device
-  state, then resume the same agent with a message.
-- **Post-merge sweep**, only when the user asks. On a new branch (named per
-  the branch-names rule) off the integration branch, covering the merges
-  since the last sweep or the range the user names:
-  1. In parallel, read-only: a bug hunt (`/code-review`, high effort) and a
-     performance audit ranked by what users notice.
-  2. Fix the bugs found in the swept range and the performance items the
-     user accepts, one commit each. Bugs older than the swept range are
-     listed for the user, not fixed.
-  3. The cleanup gate over the whole sweep branch.
+### Reports
+
+- Plain words and short tables, what changed for users first;
+  before-and-after numbers; what is untested; questions numbered at the end.
+- Name files by absolute path. A picture the user should see goes in its own
+  paragraph as `![alt](/absolute/path.png)`; Paseo draws only that form.
+  Repo-relative paths are fine in code, commits, PR text and knowledge files.
+  Never open a Paseo workspace only to show a file.
+- A genui `Table` holds only short cells (about 30 characters, at most 4
+  columns); a longer item goes in a bulleted list instead.
+
+### Files
+
+- `.claude/notes/`: point-in-time notes. `.claude/knowledges/`: durable
+  findings, promoted once re-referenced in a later session or once the
+  lesson generalises. Kebab-case `.md`, topic first. Never at the repo root
+  or in `docs/` unless the user names that path. Create these folders
+  without asking. pstack decides where its own todo files and decision
+  trails go; track tasks in the harness todo tool, never a repo `TODO.md`.
+- Scratch, relative to the checkout you work in: `.claude/tmp/` for
+  disposable output, `.claude/test/` for scripts rerun during this work,
+  `/tmp` for what other worktrees, sessions or agents share (locks,
+  handoffs). Commit (`test/`, `scripts/`) what outlives the work. Device
+  backups, only when the user asks, go in the main checkout's
+  `.claude/backups/` until the user drops them. `.claude/tmp/`, `test/` and
+  `backups/` are globally ignored; never commit them, and never make a
+  knowledge file depend on them. Delete the worktree's `tmp/` and `test/`
+  when the work lands.
+- **Handoff.** Past about 75% context, before starting new work, write
+  `handoff-<YYYY-MM-DD>.md` in the project's run notes or
+  `.claude/notes/`, commit and push it, and update the same file later. It
+  holds: where the source of truth lives and its latest commit; binding rules
+  and owner decisions; environment and hardware state, locks held; every
+  running agent or job (name, task, repo/branch/worktree, what to do with
+  its result); results awaiting review and the next step after SHIP or FIX;
+  decided but unstarted work and what it waits on; what the final reply must
+  cover.
+
+### Coordinated work
+
+- The coordinator plans, dispatches, integrates, talks to the user, and runs
+  every review and comment-sicko pass, so no agent reviews its own work.
+  Subagents implement, review, audit and benchmark. Keep one long-lived agent
+  per thread and send it follow-ups; start a fresh one from its handoff when
+  its context is near full. A notes-keeper agent, when there is one, keeps
+  the decision record. At most three working agents, two helper subagents
+  each.
+- Implementer briefs state one commit per item, no push and no PR, and which
+  gate steps the agent runs; OMP implementers also get
+  `rule://subagent-brief` (OMP subagents get no AGENTS.md). A brief that
+  edits gives absolute paths in its worktree, names the checkouts it must not
+  touch, and forbids references to other repos or people in anything it
+  writes.
+- One writer per worktree. Read-only reviewers and auditors get their own
+  detached checkout of the commit under review, removed once the verdict is
+  in. Make every checkout with `git worktree add` from the main checkout,
+  never a second clone. Parallel implementers on disjoint files use their
+  own scratch worktrees; the coordinator integrates.
+- After an editing subagent finishes, run `git status` in every checkout
+  (`git worktree list`). An unexpected change is the subagent's: save it as a
+  patch, show the user, then restore it.
+- Device locks: `mkdir /tmp/<repo>-<resource>.lock` with an `owner` file
+  (agent, worktree, task, start time); remove it when done. Remove a stale
+  lock only after confirming its agent is gone.
+- After a failed agent, check its worktree, the locks and device state, then
+  resume the same agent with a message.
+- Post-merge sweep, only when the user asks, on a new branch off the
+  integration branch over the merges since the last sweep or the range the
+  user names: a read-only bug hunt (`/code-review`, high effort) and a
+  performance audit ranked by what users notice, in parallel; fix the bugs
+  in the swept range and the accepted performance items, one commit each,
+  listing older bugs for the user; then the cleanup gate.
