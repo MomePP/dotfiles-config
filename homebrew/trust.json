@@ -10,7 +10,6 @@
     "can1357/tap/omp"
   ],
   "trustedcasks": [
-    "driceroland/tap/search",
     "momepp/tap/webhid-for-search"
   ]
 }
