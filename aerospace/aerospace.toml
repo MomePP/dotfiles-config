@@ -16,6 +16,9 @@ start-at-login = true
 # (Already enabled — but reload once manually after first turning it on.)
 auto-reload-config = true
 
+# experimental support for native tabs
+experimental-native-tabs = true
+
 # Normalizations. See: https://nikitabobko.github.io/AeroSpace/guide#normalization
 enable-normalization-flatten-containers = true
 enable-normalization-opposite-orientation-for-nested-containers = false
