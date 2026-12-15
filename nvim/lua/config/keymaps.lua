@@ -18,9 +18,20 @@ keymaps.setup = function()
     vim.keymap.set('n', '<leader>:', ':lua ')
 
     -- INFO: misc. keymap
-    vim.keymap.set('n', '<Esc>',
-        '<Cmd>noh<Bar>call nvim_buf_clear_namespace(0, nvim_create_namespace("nvim.multicursor"), 0, -1)<CR><Esc>')
-    vim.keymap.set('i', '<Esc>', '<Cmd>noh<CR><Esc>') -- insert <Esc> keeps cursors so the session survives leaving insert
+    -- INFO: <Esc> clears search highlight; a second <Esc> within 'timeoutlen' also clears multicursors
+    local last_esc = 0
+    vim.keymap.set('i', '<Esc>', function()
+        last_esc = vim.uv.now()
+        return '<Cmd>noh<CR><Esc>'
+    end, { expr = true })
+    vim.keymap.set('n', '<Esc>', function()
+        local now = vim.uv.now()
+        local double = now - last_esc < vim.o.timeoutlen
+        last_esc = double and 0 or now
+        return double
+            and '<Cmd>noh<Bar>call nvim_buf_clear_namespace(0, nvim_create_namespace("nvim.multicursor"), 0, -1)<CR><Esc>'
+            or '<Cmd>noh<CR><Esc>'
+    end, { expr = true })
     vim.keymap.set('i', '<C-l>', '<Cmd>noh<CR>') -- normal-mode <C-l> stays default: noh + clear multicursors
     vim.keymap.set('n', 'dw', 'vb"_d')      -- delete a word backward
     vim.keymap.set('n', '<leader>d', '"_d') -- delete without yank
