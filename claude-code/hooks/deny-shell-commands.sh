@@ -49,14 +49,22 @@ my %OPTARG = (
   (map { $_ => qr/^-[WXQ]$/ } qw(python python2 python3)),
   node => qr/^(-r|--require|--import|--loader)$/,
 );
-my %PREFIX = map { $_ => 1 } qw(command exec nohup time builtin then do else if elif while until ! {);
-# Wrappers before the command word, with the options that take an argument.
+my %PREFIX = map { $_ => 1 } qw(command nohup builtin then do else if elif while until ! {);
+# Wrappers before the command word, with the options that take an argument (qr/(?!)/: none do).
 my %WRAPPER = (
-  env     => qr/^(-[uCPS]|--unset|--chdir|--split-string)$/,
-  nice    => qr/^-n$/,
-  timeout => qr/^-[sk]$/,
-  watch   => qr/^-n$/,
-  xargs   => qr/^-[IinPLsdEa]$/,
+  env        => qr/^(-[iv0]*[uCPS]|--unset|--chdir|--split-string)$/,
+  nice       => qr/^-n$/,
+  timeout    => qr/^-[sk]$/,
+  watch      => qr/^-n$/,
+  xargs      => qr/^-[IinPLsdEa]$/,
+  exec       => qr/^-a$/,
+  time       => qr/(?!)/,
+  setsid     => qr/(?!)/,
+  caffeinate => qr/^-[tw]$/,
+  stdbuf     => qr/^-[ioe]$/,
+  ionice     => qr/^-[cnp]$/,
+  sshpass    => qr/^-[pfdP]$/,
+  parallel   => qr/^(-[jSIP]|--jobs|--sshlogin|--colsep)$/,
 );
 my $ARG_SHORT = 'AbcCDeEHmoPQrtuUwxXyYz';
 my $EXEC = 'Blocked: curl output must not run as code (| sh, | python3 -, bash <(curl …), eval "$(curl …)"). Download it and show the user instead.';
@@ -241,6 +249,7 @@ sub command_start {
   while ($k < @$w) {
     my $x = $w->[$k];
     if ($x =~ /^[A-Za-z_][A-Za-z0-9_]*=/ || $PREFIX{$x}) { $k++; next }
+    if ($x eq 'function') { $k += 2; next }
     last unless $WRAPPER{$x};
     $k++;
     while ($k < @$w && ($w->[$k] =~ /^-/ || ($x eq 'env' && $w->[$k] =~ /^[A-Za-z_][A-Za-z0-9_]*=/))) {
@@ -347,8 +356,8 @@ sub check {
     my @rest = @w[$k .. $#w];
     my $name = name_of($rest[0]);
 
-    for my $i (grep { $w[$_] =~ /^(?:-S|--split-string)/ && grep { name_of($_) eq 'env' } @w[0 .. $_ - 1] } 0 .. $k - 1) {
-      my ($split) = $w[$i] =~ /^(?:-S|--split-string)=?(.*)$/s;
+    for my $i (grep { $w[$_] =~ /^(?:-[iv0]*S|--split-string)/ && grep { name_of($_) eq 'env' } @w[0 .. $_ - 1] } 0 .. $k - 1) {
+      my ($split) = $w[$i] =~ /^(?:-[iv0]*S|--split-string)=?(.*)$/s;
       $split = $w[$i + 1] // '' unless length $split;
       my $r = check(join(' ', $split, map { quote($_) } @rest), $depth + 1);
       return $r if $r;
