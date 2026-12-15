@@ -51,7 +51,13 @@ my %OPTARG = (
 );
 my %PREFIX = map { $_ => 1 } qw(command exec nohup time builtin then do else if elif while until ! {);
 # Wrappers before the command word, with the options that take an argument.
-my %WRAPPER = (env => qr/^-[uCPS]$/, nice => qr/^-n$/, timeout => qr/^-[sk]$/, watch => qr/^-n$/, xargs => qr/^-[IinPLsdEa]$/);
+my %WRAPPER = (
+  env     => qr/^(-[uCPS]|--unset|--chdir|--split-string)$/,
+  nice    => qr/^-n$/,
+  timeout => qr/^-[sk]$/,
+  watch   => qr/^-n$/,
+  xargs   => qr/^-[IinPLsdEa]$/,
+);
 my $ARG_SHORT = 'AbcCDeEHmoPQrtuUwxXyYz';
 my $EXEC = 'Blocked: curl output must not run as code (| sh, | python3 -, bash <(curl …), eval "$(curl …)"). Download it and show the user instead.';
 
@@ -188,7 +194,7 @@ sub parse {
     } elsif ($c2 eq '<<') {
       $flush_word->();
       my ($delim, $tabs, $quoted, $j) = heredoc_delim($s, $i + 2);
-      my $ref = [scalar @words, 'heredoc', ''];
+      my $ref = [scalar @words, 'heredoc', '', []];
       push @subs, $ref;
       push @pending, { delim => $delim, tabs => $tabs, quoted => $quoted, ref => $ref };
       $i = $j;
@@ -199,13 +205,12 @@ sub parse {
         next unless defined $n;
         $i = $n;
         $h->{ref}[2] = $body;
-        my @run = $h->{quoted} ? () : expansions($body);
-        push @cmds, { words => [], subs => [map { [0, 'cmdsub', $_] } @run], pipe => 0 } if @run;
+        $h->{ref}[3] = [expansions($body)] unless $h->{quoted};
       }
       @pending = ();
     } elsif ($c2 eq '$(' || (($c2 eq '<(' || $c2 eq '>(') && !$in_word)) {
       my ($in, $n) = balanced($s, $i + 2);
-      $sub->($c2 eq '$(' ? 'cmdsub' : 'procsub', $in); $word .= '$()'; $in_word = 1; $i = $n;
+      $sub->({ '$(' => 'cmdsub', '<(' => 'procsub', '>(' => 'outsub' }->{$c2}, $in); $word .= '$()'; $in_word = 1; $i = $n;
     } elsif ($c eq '`') {
       my $j = index $s, '`', $i + 1; $j = length $s if $j < 0;
       $sub->('cmdsub', substr $s, $i + 1, $j - $i - 1); $word .= '$()'; $in_word = 1; $i = $j + 1;
@@ -265,19 +270,40 @@ sub program_source {
 
 sub runs_stdin { my ($how) = program_source(@_); return $how eq 'stdin' }
 
-# The first later stage of a pipe from command $n that runs its stdin as code, or undef.
+# The program a command's words name, if it reads its stdin as code.
+sub stdin_runner {
+  my ($w) = @_;
+  my @nw = @$w[command_start($w) .. $#$w];
+  my $name = name_of($nw[0]);
+  return runs_stdin($name, @nw[1 .. $#nw]) ? $name : undef;
+}
+
+# The first program that runs command $n's output as code: a later pipe stage, or a >(…) on this
+# or a later stage (tee >(sh)), that reads its stdin as its program. undef when none does.
 sub stdin_runner_after {
   my ($cmds, $n) = @_;
-  for (my $j = $n; $cmds->[$j]{pipe} && $j < $#$cmds; $j++) {
-    my $w = $cmds->[$j + 1]{words};
-    my @nw = @$w[command_start($w) .. $#$w];
-    my $name = name_of($nw[0]);
-    return $name if runs_stdin($name, @nw[1 .. $#nw]);
+  for (my $j = $n; $j <= $#$cmds; $j++) {
+    if ($j > $n) { my $runner = stdin_runner($cmds->[$j]{words}); return $runner if $runner }
+    for my $sub (grep { $_->[1] eq 'outsub' } @{ $cmds->[$j]{subs} }) {
+      my ($first) = parse($sub->[2]);
+      my $runner = $first && stdin_runner($first->{words});
+      return $runner if $runner;
+    }
+    last unless $cmds->[$j]{pipe};
   }
   return undef;
 }
 
-sub name_of { my ($x) = @_; $x //= ''; $x =~ s{.*/}{}; return $x }
+# A command word without its directory, and an interpreter without its version (python3.12, perl5.34).
+sub name_of {
+  my ($x) = @_;
+  $x //= '';
+  $x =~ s{.*/}{};
+  $x =~ s/^(python[23]?|perl|ruby|php|node)[\d.]+$/$1/;
+  return $x;
+}
+
+sub quote { my ($x) = @_; $x =~ s/'/'\\''/g; return "'$x'" }
 
 # Why a curl invocation does not only read, or undef.
 sub curl_writes {
@@ -321,8 +347,16 @@ sub check {
     my @rest = @w[$k .. $#w];
     my $name = name_of($rest[0]);
 
+    for my $i (grep { $w[$_] =~ /^(?:-S|--split-string)/ && grep { name_of($_) eq 'env' } @w[0 .. $_ - 1] } 0 .. $k - 1) {
+      my ($split) = $w[$i] =~ /^(?:-S|--split-string)=?(.*)$/s;
+      $split = $w[$i + 1] // '' unless length $split;
+      my $r = check(join(' ', $split, map { quote($_) } @rest), $depth + 1);
+      return $r if $r;
+    }
+
     for my $sub (@{ $cmd->{subs} }) {
       if ($sub->[1] eq 'heredoc') {
+        for my $expansion (@{ $sub->[3] }) { my $r = check($expansion, $depth + 1); return $r if $r }
         my $runner = $SHELL{$name} && runs_stdin($name, @rest[1 .. $#rest]) ? $name : stdin_runner_after(\@cmds, $n);
         next unless $runner && $SHELL{$runner};
       }
@@ -340,7 +374,7 @@ sub check {
     for my $e (0 .. $#rest) {
       next unless $rest[$e] =~ /^-(exec|execdir|ok|okdir)$/;
       my @inner = @rest[$e + 1 .. $#rest];
-      my $r = check(join(' ', map { "'$_'" } grep { $_ ne ';' && $_ ne '+' } @inner), $depth + 1);
+      my $r = check(join(' ', map { quote($_) } grep { $_ ne ';' && $_ ne '+' } @inner), $depth + 1);
       return $r if $r;
     }
 
