@@ -178,11 +178,14 @@ deny 'time -p sudo ls' 'sudo is not allowed'
 deny 'setsid sudo ls' 'sudo is not allowed'
 deny 'parallel -j 4 ssh {} uptime ::: a b' 'ssh/scp is not allowed'
 deny 'function f { sudo ls; }' 'sudo is not allowed'
+deny 'command -p sudo ls' 'sudo is not allowed'
+deny 'command ssh host' 'ssh/scp is not allowed'
 
 # sudo, ssh and scp as words
 allow 'rg -n "sudo|ssh" README.md'
 allow 'which ssh scp'
 allow 'command -v ssh || echo missing'
+allow 'command -V sudo'
 allow 'git commit -m "docs: no sudo or ssh needed"'
 allow 'echo "run sudo make install yourself"'
 allow "grep -c 'Host ' ~/.ssh/config"

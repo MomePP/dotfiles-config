@@ -49,7 +49,7 @@ my %OPTARG = (
   (map { $_ => qr/^-[WXQ]$/ } qw(python python2 python3)),
   node => qr/^(-r|--require|--import|--loader)$/,
 );
-my %PREFIX = map { $_ => 1 } qw(command nohup builtin then do else if elif while until ! {);
+my %PREFIX = map { $_ => 1 } qw(nohup builtin then do else if elif while until ! {);
 # Wrappers before the command word, with the options that take an argument (qr/(?!)/: none do).
 my %WRAPPER = (
   env        => qr/^(-[iv0]*[uCPS]|--unset|--chdir|--split-string)$/,
@@ -250,6 +250,12 @@ sub command_start {
     my $x = $w->[$k];
     if ($x =~ /^[A-Za-z_][A-Za-z0-9_]*=/ || $PREFIX{$x}) { $k++; next }
     if ($x eq 'function') { $k += 2; next }
+    if ($x eq 'command') {
+      $k++;
+      $k++ while ($w->[$k] // '') eq '-p';
+      last if ($w->[$k] // '') =~ /^-[vV]$/;
+      next;
+    }
     last unless $WRAPPER{$x};
     $k++;
     while ($k < @$w && ($w->[$k] =~ /^-/ || ($x eq 'env' && $w->[$k] =~ /^[A-Za-z_][A-Za-z0-9_]*=/))) {
