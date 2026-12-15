@@ -34,7 +34,6 @@
       "Bash(git config --global user.email:*)",
       "Bash(git config --global user.name:*)",
       "Bash(sudo *)",
-      "Bash(curl http*)",
       "Bash(wget *)",
       "Bash(ssh *)",
       "Read(**/.env)",
