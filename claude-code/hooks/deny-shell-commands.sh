@@ -25,19 +25,10 @@ deny() {
   exit 0
 }
 
-# A command word starts the string or follows a separator, a subshell, or a
-# quote (bash -c 'sudo …'), so wrapped forms are caught too.
-boundary='(^|[[:space:];&|(`"'\'']|\$\()'
-end='([[:space:];&|)`"'\'']|$)'
-
-matches() { printf '%s' "$cmd" | grep -qE "${boundary}$1"; }
-
-matches "sudo${end}" && deny "Blocked: sudo is not allowed for agents. Ask the user to run it."
-matches "(ssh|scp)${end}" && deny "Blocked: ssh/scp is not allowed for agents. Ask the user to run it."
-
-# curl may read, wget not at all. Both are judged as parsed commands, so a word
-# inside a quoted argument (rg "curl|wget") is not a command, while bash -c,
-# eval, $(…), <(…), backticks, xargs and find -exec are followed.
+# sudo, ssh, scp and wget are refused, and curl may only read. Each is judged as
+# a parsed command, so a word inside a quoted argument (rg "sudo|wget") is not a
+# command, while bash -c, eval, env -S, $(…), <(…), >(…), backticks, xargs and
+# find -exec are followed.
 read -r -d '' rules <<'PERL'
 use strict;
 use warnings;
@@ -368,6 +359,8 @@ sub check {
     }
     if ($name eq 'eval') { my $r = check(join(' ', @rest[1 .. $#rest]), $depth + 1); return $r if $r }
 
+    return 'Blocked: sudo is not allowed for agents. Ask the user to run it.' if $name eq 'sudo';
+    return 'Blocked: ssh/scp is not allowed for agents. Ask the user to run it.' if $name eq 'ssh' || $name eq 'scp';
     return 'Blocked: wget is not allowed for agents. Use curl to read a URL.' if $name eq 'wget';
     next unless $name eq 'curl';
     return 'Blocked: curl may only read: no -d/--data/--json, -F, -T, -K, and -X only GET or HEAD. Ask the user to send data. In: ' . show(@rest)

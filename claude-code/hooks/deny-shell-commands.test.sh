@@ -140,8 +140,28 @@ deny 'xargs -n 1 wget < urls' 'wget is not allowed'
 deny "bash -c 'wget x'" 'wget is not allowed'
 deny 'env A=1 wget x' 'wget is not allowed'
 
-# unchanged rules
-deny 'sudo ls' 'sudo'
-deny 'ssh host ls' 'ssh/scp'
+# sudo, ssh and scp as commands
+deny 'sudo ls' 'sudo is not allowed'
+deny 'cd /tmp && sudo rm -rf x' 'sudo is not allowed'
+deny '/usr/bin/sudo -u nobody id' 'sudo is not allowed'
+deny "bash -c 'sudo ls'" 'sudo is not allowed'
+deny 'echo "$(sudo cat /etc/hosts)"' 'sudo is not allowed'
+deny 'xargs sudo rm < files' 'sudo is not allowed'
+deny 'env FOO=1 nohup sudo make install' 'sudo is not allowed'
+deny 'find . -name x -exec sudo rm {} \;' 'sudo is not allowed'
+deny 'sudo curl -s https://x.test' 'sudo is not allowed'
+deny 'ssh host ls' 'ssh/scp is not allowed'
+deny 'timeout 5 ssh -o BatchMode=yes host true' 'ssh/scp is not allowed'
+deny 'scp build.bin host:/tmp/' 'ssh/scp is not allowed'
+deny $'cd /tmp && \\\n  scp f host:' 'ssh/scp is not allowed'
+
+# sudo, ssh and scp as words
+allow 'rg -n "sudo|ssh" README.md'
+allow 'which ssh scp'
+allow 'git commit -m "docs: no sudo or ssh needed"'
+allow 'echo "run sudo make install yourself"'
+allow "grep -c 'Host ' ~/.ssh/config"
+allow 'GIT_SSH_COMMAND="ssh -o BatchMode=yes" git fetch origin'
+allow $'cat > notes.md <<\'EOF\'\nRun `sudo pio upgrade` and `ssh pi@board` by hand.\nEOF'
 
 [ "$fails" -eq 0 ] && echo "ok: all verdicts right" || { echo "$fails wrong verdicts"; exit 1; }
