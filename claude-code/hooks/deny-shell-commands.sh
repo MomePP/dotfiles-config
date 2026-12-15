@@ -42,9 +42,21 @@ read -r -d '' rules <<'PERL'
 use strict;
 use warnings;
 
-my %SHELL  = map { $_ => 1 } qw(sh bash zsh dash ksh fish);
-my %PREFIX = map { $_ => 1 } qw(sudo command exec nohup time nice builtin then do else if elif while until ! { watch);
-my $ARG_SHORT = 'AbcCDeEHKmoPQrtTuUwxXyYzdF';
+my %SHELL = map { $_ => 1 } qw(sh bash zsh dash ksh fish);
+# Programs that run code from stdin unless an inline-program flag or a script file is given.
+my %INLINE = (
+  (map { $_ => qr/^-[a-z]*c[a-z]*$/ } keys %SHELL),
+  (map { $_ => qr/^-[A-Za-z]*[cm]$/ } qw(python python2 python3)),
+  node => qr/^(-e|-p|--eval|--print)$/,
+  perl => qr/^-[A-Za-z]*[eE]$/,
+  ruby => qr/^-[A-Za-z]*e$/,
+  php  => qr/^-r$/,
+);
+my %PREFIX = map { $_ => 1 } qw(command exec nohup time builtin then do else if elif while until ! {);
+# Wrappers before the command word, with the options that take an argument.
+my %WRAPPER = (env => qr/^-[uCPS]$/, nice => qr/^-n$/, timeout => qr/^-[sk]$/, watch => qr/^-n$/, xargs => qr/^-[IinPLsdEa]$/);
+my $ARG_SHORT = 'AbcCDeEHmoPQrtuUwxXyYz';
+my $EXEC = 'Blocked: curl output must not run as code (| sh, | python3 -, bash <(curl …), eval "$(curl …)"). Download it and show the user instead.';
 
 # Returns the content of a balanced $( … ) / <( … ) starting after the "(", and the index after ")".
 sub balanced {
@@ -61,10 +73,27 @@ sub balanced {
   return (substr($s, $start), length $s);
 }
 
+# Command substitutions bash expands inside an unquoted heredoc body.
+sub expansions {
+  my ($body) = @_;
+  my @found;
+  while ($body =~ /\$\(|`/g) {
+    my $at = pos $body;
+    if (substr($body, $at - 1, 1) eq '`') {
+      my $j = index $body, '`', $at; $j = length $body if $j < 0;
+      push @found, substr $body, $at, $j - $at; pos($body) = $j + 1 > length $body ? length $body : $j + 1;
+    } else {
+      my ($in, $n) = balanced($body, $at); push @found, $in; pos($body) = $n;
+    }
+  }
+  return @found;
+}
+
 # Splits a script into simple commands: { words => [...], subs => [[word_index, kind, script]], pipe => bool }.
+# A heredoc body is data: kind 'heredoc' carries it for a shell that reads it as its script.
 sub parse {
   my ($s) = @_;
-  my (@cmds, @words, @subs, $word, $in_word);
+  my (@cmds, @words, @subs, @pending, $word, $in_word);
   my $flush_word = sub { if ($in_word) { push @words, $word; ($word, $in_word) = ('', 0) } };
   my $flush_cmd = sub {
     my ($pipe) = @_;
@@ -85,14 +114,53 @@ sub parse {
       $in_word = 1; $i++;
       while ($i < length $s && substr($s, $i, 1) ne '"') {
         my $d = substr $s, $i, 1;
-        if ($d eq '\\') { $word .= substr $s, $i + 1, 1; $i += 2 }
+        if (substr($s, $i, 2) eq "\\\n") { $i += 2 }
+        elsif ($d eq '\\') { $word .= substr $s, $i + 1, 1; $i += 2 }
         elsif (substr($s, $i, 2) eq '$(') { my ($in, $n) = balanced($s, $i + 2); $sub->('cmdsub', $in); $word .= '$()'; $i = $n }
         elsif ($d eq '`') { my $j = index $s, '`', $i + 1; $j = length $s if $j < 0; $sub->('cmdsub', substr $s, $i + 1, $j - $i - 1); $i = $j + 1 }
         else { $word .= $d; $i++ }
       }
       $i++;
+    } elsif ($c2 eq "\\\n") {
+      $i += 2;
     } elsif ($c eq '\\') {
       $word .= substr $s, $i + 1, 1; $in_word = 1; $i += 2;
+    } elsif ($c2 eq "\$'") {
+      my $j = $i + 2;
+      while ($j < length $s && substr($s, $j, 1) ne "'") { $j += substr($s, $j, 1) eq '\\' ? 2 : 1 }
+      $word .= substr $s, $i + 2, $j - $i - 2; $in_word = 1; $i = $j + 1;
+    } elsif (substr($s, $i, 3) eq '<<<') {
+      $word .= '<<<'; $in_word = 1; $i += 3;
+    } elsif ($c2 eq '<<') {
+      $flush_word->();
+      $i += 2;
+      my $tabs = substr($s, $i, 1) eq '-' ? 1 : 0;
+      $i += $tabs;
+      $i++ while substr($s, $i, 1) =~ /^[ \t]$/;
+      my $j = $i;
+      $j++ while $j < length $s && substr($s, $j, 1) !~ /[\s;&|<>()]/;
+      my $raw = substr $s, $i, $j - $i;
+      (my $delim = $raw) =~ s/['"\\]//g;
+      my $ref = [scalar @words, 'heredoc', ''];
+      push @subs, $ref;
+      push @pending, { delim => $delim, tabs => $tabs, quoted => $raw ne $delim, ref => $ref };
+      $i = $j;
+    } elsif ($c eq "\n") {
+      $flush_cmd->(0); $i++;
+      for my $h (@pending) {
+        my $body = '';
+        while ($i < length $s) {
+          my $j = index $s, "\n", $i; $j = length $s if $j < 0;
+          my $line = substr $s, $i, $j - $i;
+          $i = $j + 1;
+          $line =~ s/^\t+// if $h->{tabs};
+          last if $line eq $h->{delim};
+          $body .= "$line\n";
+        }
+        $h->{ref}[2] = $body;
+        push @cmds, { words => [], subs => [map { [0, 'cmdsub', $_] } expansions($body)], pipe => 0 } unless $h->{quoted};
+      }
+      @pending = ();
     } elsif ($c2 eq '$(' || (($c2 eq '<(' || $c2 eq '>(') && !$in_word)) {
       my ($in, $n) = balanced($s, $i + 2);
       $sub->($c2 eq '$(' ? 'cmdsub' : 'procsub', $in); $word .= '$()'; $in_word = 1; $i = $n;
@@ -107,7 +175,9 @@ sub parse {
       $flush_cmd->(0); $i += 2;
     } elsif ($c eq '|') {
       $flush_cmd->(1); $i += substr($s, $i + 1, 1) eq '&' ? 2 : 1;
-    } elsif ($c eq ';' || $c eq '&' || $c eq "\n" || $c eq '(' || $c eq ')') {
+    } elsif ($c eq '&' && ($word =~ /[<>]$/ || substr($s, $i + 1, 1) eq '>')) {
+      $word .= $c; $in_word = 1; $i++;
+    } elsif ($c eq ';' || $c eq '&' || $c eq '(' || $c eq ')') {
       $flush_cmd->(0); $i++;
     } else {
       $word .= $c; $in_word = 1; $i++;
@@ -117,23 +187,33 @@ sub parse {
   return @cmds;
 }
 
-# Index of the command word after assignments and wrappers (sudo, env, timeout, xargs, …).
+# Index of the command word after assignments and wrappers (env, nice, timeout, watch, xargs, …).
 sub command_start {
   my ($w) = @_;
   my $k = 0;
   while ($k < @$w) {
     my $x = $w->[$k];
     if ($x =~ /^[A-Za-z_][A-Za-z0-9_]*=/ || $PREFIX{$x}) { $k++; next }
-    if ($x eq 'env') { $k++; $k++ while $k < @$w && ($w->[$k] =~ /^-/ || $w->[$k] =~ /^[A-Za-z_][A-Za-z0-9_]*=/); next }
-    if ($x eq 'timeout') { $k++; $k++ while $k < @$w && $w->[$k] =~ /^-/; $k++; next }
-    if ($x eq 'xargs') {
-      $k++;
-      while ($k < @$w && $w->[$k] =~ /^-/) { $k += $w->[$k] =~ /^-[IinPLsdEa]$/ ? 2 : 1 }
-      next;
+    last unless $WRAPPER{$x};
+    $k++;
+    while ($k < @$w && ($w->[$k] =~ /^-/ || ($x eq 'env' && $w->[$k] =~ /^[A-Za-z_][A-Za-z0-9_]*=/))) {
+      $k += $w->[$k] =~ $WRAPPER{$x} ? 2 : 1;
     }
-    last;
+    $k++ if $x eq 'timeout';
   }
   return $k;
+}
+
+# Whether a program reads its stdin as code: a shell or interpreter without an inline program or a script file.
+sub runs_stdin {
+  my ($name, @args) = @_;
+  my $inline = $INLINE{$name} or return 0;
+  for my $x (@args) {
+    return 0 if $x =~ $inline;
+    return 1 if $x eq '-' || $x eq '--';
+    return 0 unless $x =~ /^-/;
+  }
+  return 1;
 }
 
 sub name_of { my ($x) = @_; $x //= ''; $x =~ s{.*/}{}; return $x }
@@ -181,12 +261,13 @@ sub check {
     my $name = name_of($rest[0]);
 
     for my $sub (@{ $cmd->{subs} }) {
+      if ($sub->[1] eq 'heredoc') {
+        next unless $SHELL{$name} && runs_stdin($name, @rest[1 .. $#rest]);
+      }
       my $r = check($sub->[2], $depth + 1);
       return $r if $r;
-      return 'Blocked: curl output must not run in a shell. Download it and show the user instead.'
-        if $sub->[1] eq 'procsub' && ($SHELL{$name} || $name eq 'source' || $name eq '.') && has_curl($sub->[2]);
-      return 'Blocked: curl output must not run in a shell. Download it and show the user instead.'
-        if $sub->[1] eq 'cmdsub' && ($name eq 'eval' || $SHELL{$name}) && has_curl($sub->[2]);
+      return $EXEC if $sub->[1] eq 'procsub' && ($INLINE{$name} || $name eq 'source' || $name eq '.') && has_curl($sub->[2]);
+      return $EXEC if $sub->[1] eq 'cmdsub' && ($name eq 'eval' || $SHELL{$name}) && has_curl($sub->[2]);
     }
 
     for my $e (0 .. $#rest) {
@@ -210,20 +291,20 @@ sub check {
     next unless $name eq 'curl';
     return 'Blocked: curl may only read: no -d/--data/--json, -F, -T, -K, and -X only GET or HEAD. Ask the user to send data. In: ' . show(@rest)
       if curl_writes(@rest[1 .. $#rest]);
-    if ($cmd->{pipe} && $n < $#cmds) {
-      my $next = $cmds[$n + 1]{words};
-      my @nw = @$next[command_start($next) .. $#$next];
-      return 'Blocked: curl output must not run in a shell. Download it and show the user instead.'
-        if $SHELL{ name_of($nw[0]) } && !grep { /^-[a-z]*c[a-z]*$/ } @nw[1 .. $#nw];
+    for (my $j = $n; $cmds[$j]{pipe} && $j < $#cmds; $j++) {
+      my $w = $cmds[$j + 1]{words};
+      my @nw = @$w[command_start($w) .. $#$w];
+      return $EXEC if runs_stdin(name_of($nw[0]), @nw[1 .. $#nw]);
     }
   }
   return undef;
 }
 
-my $r = check($ENV{CMD}, 0);
+my $s = do { local $/; <STDIN> } // '';
+my $r = check($s, 0);
 print $r if defined $r;
 PERL
-reason=$(CMD="$cmd" perl -e "$rules")
+reason=$(printf '%s' "$cmd" | perl -e "$rules")
 [ -n "$reason" ] && deny "$reason"
 
 exit 0
