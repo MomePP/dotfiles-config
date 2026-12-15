@@ -46,7 +46,7 @@ my %SHELL = map { $_ => 1 } qw(sh bash zsh dash ksh fish);
 # Programs that run code from stdin unless an inline-program flag or a script file is given.
 my %INLINE = (
   (map { $_ => qr/^-[a-z]*c[a-z]*$/ } keys %SHELL),
-  (map { $_ => qr/^-[A-Za-z]*[cm]/ } qw(python python2 python3)),
+  (map { $_ => qr/^-[bBdEhiIOPqRsSuvVx]*[cm]/ } qw(python python2 python3)),
   node => qr/^(-e|-p|--eval|--print)$/,
   perl => qr/^-[A-Za-z]*[eE]$/,
   ruby => qr/^-[A-Za-z]*e$/,
@@ -54,7 +54,7 @@ my %INLINE = (
 );
 # Their options that take an argument, so the argument is not read as a script file.
 my %OPTARG = (
-  (map { $_ => qr/^([-+][oO]|--rcfile|--init-file)$/ } keys %SHELL),
+  (map { $_ => qr/^([-+][a-z]*[oO]|--rcfile|--init-file)$/ } keys %SHELL),
   (map { $_ => qr/^-[WXQ]$/ } qw(python python2 python3)),
   node => qr/^(-r|--require|--import|--loader)$/,
 );
@@ -140,7 +140,7 @@ sub balanced {
 sub expansions {
   my ($body) = @_;
   my @found;
-  while ($body =~ /(?<!\\)(?:\$\(|`)/g) {
+  while ($body =~ /(?:^|[^\\])(?:\\\\)*\K(?:\$\(|`)/g) {
     my $at = pos $body;
     if (substr($body, $at - 1, 1) eq '`') {
       my $j = index $body, '`', $at; $j = length $body if $j < 0;
@@ -208,7 +208,8 @@ sub parse {
         next unless defined $n;
         $i = $n;
         $h->{ref}[2] = $body;
-        push @cmds, { words => [], subs => [map { [0, 'cmdsub', $_] } expansions($body)], pipe => 0 } unless $h->{quoted};
+        my @run = $h->{quoted} ? () : expansions($body);
+        push @cmds, { words => [], subs => [map { [0, 'cmdsub', $_] } @run], pipe => 0 } if @run;
       }
       @pending = ();
     } elsif ($c2 eq '$(' || (($c2 eq '<(' || $c2 eq '>(') && !$in_word)) {
@@ -263,6 +264,8 @@ sub program_source {
     my $x = $args[$i];
     return ('inline') if $x =~ $inline;
     return ('stdin') if $x eq '-' || $x eq '--' || ($SHELL{$name} && $x =~ /^-[a-z]*s[a-z]*$/);
+    if ($x =~ /^\d*(<|>>?|&>>?|[<>]&|<>)$/) { $i++; next }
+    next if $x =~ /^\d*(<|>|&>)/;
     return ('file', $i) unless $x =~ /^[-+]/;
     $i++ if $OPTARG{$name} && $x =~ $OPTARG{$name};
   }
@@ -337,6 +340,7 @@ sub check {
       if ($sub->[1] eq 'procsub' && has_curl($sub->[2])) {
         my ($how, $at) = program_source($name, @rest[1 .. $#rest]);
         my $script = ($name eq 'source' || $name eq '.') ? $k + 1 : $how eq 'file' ? $k + 1 + $at : -1;
+        $script = $sub->[0] if $how eq 'stdin' && ($w[$sub->[0] - 1] // '') eq '<';
         return $EXEC if $sub->[0] == $script;
       }
       return $EXEC if $sub->[1] eq 'cmdsub' && ($name eq 'eval' || $SHELL{$name}) && has_curl($sub->[2]);
@@ -350,6 +354,10 @@ sub check {
     }
 
     if ($SHELL{$name}) {
+      for my $j (grep { $rest[$_] =~ /^<<</ } 1 .. $#rest) {
+        my $r = check($rest[$j] eq '<<<' ? $rest[$j + 1] // '' : substr($rest[$j], 3), $depth + 1);
+        return $r if $r;
+      }
       for my $j (1 .. $#rest) {
         next unless $rest[$j] =~ $INLINE{$name};
         my $r = check($rest[$j + 1] // '', $depth + 1);
