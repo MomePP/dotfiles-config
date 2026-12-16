@@ -76,11 +76,40 @@ def with_key(repo: dict, key: str, value, live_order: list) -> dict:
     return out
 
 
-def summarise(value, width: int = 88) -> str:
-    if value is None:
-        return "<absent>"
-    text = json.dumps(value)
-    return text if len(text) <= width else f"{text[:width - 1]}…"
+ABSENT = object()
+
+
+def show(value) -> str:
+    return "<absent>" if value is ABSENT else json.dumps(value)
+
+
+def drift_details(live, repo, path: str):
+    """Yield (path, line) for each place live and repo differ, descending while
+    both sides share a shape, so one changed entry in a long list prints that
+    entry rather than the whole list."""
+    if live == repo:
+        return
+    if isinstance(live, dict) and isinstance(repo, dict):
+        for k in [*live, *(k for k in repo if k not in live)]:
+            yield from drift_details(live.get(k, ABSENT), repo.get(k, ABSENT), f"{path}.{k}")
+        return
+    if isinstance(live, list) and isinstance(repo, list):
+        containers = any(isinstance(v, (dict, list)) for v in live + repo)
+        if containers and len(live) == len(repo):
+            for i, (a, b) in enumerate(zip(live, repo)):
+                yield from drift_details(a, b, f"{path}[{i}]")
+            return
+        live_only = [v for v in live if v not in repo]
+        repo_only = [v for v in repo if v not in live]
+        for v in live_only:
+            yield path, f"only in live: {json.dumps(v)}"
+        for v in repo_only:
+            yield path, f"only in repo: {json.dumps(v)}"
+        if not live_only and not repo_only:
+            yield path, "same entries, different order or duplicates"
+        return
+    yield path, f"live: {show(live)}"
+    yield path, f"repo: {show(repo)}"
 
 
 def main() -> int:
@@ -119,10 +148,13 @@ def main() -> int:
 
     verb = "porting" if args.write else "drift"
     print(f"claude-settings-sync: {verb} in {len(drift)} key(s)")
+    shown = None
     for key in drift:
-        print(f"  {key}")
-        print(f"    live: {summarise(live.get(key))}")
-        print(f"    repo: {summarise(repo.get(key))}")
+        for path, line in drift_details(live.get(key, ABSENT), repo.get(key, ABSENT), key):
+            if path != shown:
+                print(f"  {path}")
+                shown = path
+            print(f"    {line}")
 
     if not args.write:
         print("\nrun with --write to port these into the repo copy")
