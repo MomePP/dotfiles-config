@@ -32,9 +32,9 @@ statusLine:
       showUnstaged: true
       showUntracked: false
 modelRoles:
-  default: anthropic/claude-opus-5-5
-  opus: anthropic/claude-opus-5-5:medium
-  sonnet: anthropic/claude-sonnet-5-5:high
+  default: anthropic/claude-opus-5-6
+  opus: anthropic/claude-opus-5-6:medium
+  sonnet: anthropic/claude-sonnet-5-6:high
   haiku: anthropic/claude-haiku-5-5:high
   plan: "@opus:xhigh"
   slow: "@opus:high"
