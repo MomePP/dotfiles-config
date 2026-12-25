@@ -8,10 +8,12 @@
 # Those are what this catches. Reads (`git config --get user.email`) are allowed.
 #
 # stdin: PreToolUse JSON. stdout: deny verdict, or nothing when the command is fine.
+# Exits non-zero only when it could not check the command.
 
 set -uo pipefail
 
-cmd=$(jq -r '.tool_input.command // ""' 2>/dev/null) || exit 0
+# tr: jq on Windows ends every line with CRLF.
+cmd=$(jq -r '.tool_input.command // ""' | tr -d '\r') || exit 1
 [ -n "$cmd" ] || exit 0
 
 deny() {

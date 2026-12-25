@@ -6,7 +6,7 @@ set -uo pipefail
 hook="$(dirname "$0")/deny-shell-commands.sh"
 fails=0
 
-verdict() { printf '%s' "$1" | jq -Rs '{tool_input: {command: .}}' | "$hook" | jq -r '.hookSpecificOutput.permissionDecisionReason // empty'; }
+verdict() { printf '%s' "$1" | jq -Rs '{tool_input: {command: .}}' | "$hook" | jq -r '.hookSpecificOutput.permissionDecisionReason // empty' | tr -d '\r'; }
 
 allow() {
   local got; got=$(verdict "$1")

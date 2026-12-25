@@ -8,10 +8,12 @@
 # this script: a prefix rule cannot tell a read from a write.
 #
 # stdin: PreToolUse JSON. stdout: deny verdict, or nothing when the command is fine.
+# Exits non-zero only when it could not check the command.
 
 set -uo pipefail
 
-cmd=$(jq -r '.tool_input.command // ""' 2>/dev/null) || exit 0
+# tr: jq on Windows ends every line with CRLF.
+cmd=$(jq -r '.tool_input.command // ""' | tr -d '\r') || exit 1
 [ -n "$cmd" ] || exit 0
 
 deny() {
@@ -423,7 +425,7 @@ my $s = do { local $/; <STDIN> } // '';
 my $r = check($s, 0);
 print $r if defined $r;
 PERL
-reason=$(printf '%s' "$cmd" | perl -e "$rules")
+reason=$(printf '%s' "$cmd" | perl -e "$rules") || exit 1
 [ -n "$reason" ] && deny "$reason"
 
 exit 0
