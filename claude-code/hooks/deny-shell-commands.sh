@@ -8,10 +8,12 @@
 # this script: a prefix rule cannot tell a read from a write.
 #
 # stdin: PreToolUse JSON. stdout: deny verdict, or nothing when the command is fine.
+# Exits 2, which blocks in Claude too, when it could not check the command.
 
 set -uo pipefail
 
-cmd=$(jq -r '.tool_input.command // ""' 2>/dev/null) || exit 0
+# base64: jq on Windows writes LF as CRLF, and stripping CRs would also drop the command's own.
+cmd=$(jq -j '.tool_input.command // "" | @base64' | base64 -d) || exit 2
 [ -n "$cmd" ] || exit 0
 
 deny() {
@@ -21,7 +23,7 @@ deny() {
       permissionDecision: "deny",
       permissionDecisionReason: $reason
     }
-  }'
+  }' || exit 2
   exit 0
 }
 
@@ -423,7 +425,7 @@ my $s = do { local $/; <STDIN> } // '';
 my $r = check($s, 0);
 print $r if defined $r;
 PERL
-reason=$(printf '%s' "$cmd" | perl -e "$rules")
+reason=$(printf '%s' "$cmd" | perl -e "$rules") || exit 2
 [ -n "$reason" ] && deny "$reason"
 
 exit 0

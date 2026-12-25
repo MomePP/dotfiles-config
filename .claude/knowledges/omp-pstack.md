@@ -77,6 +77,16 @@ instead (as #45 did for v0.9.157); the next run closes the sync PR as empty.
   (`condition` regex, `scope` on bash/eval): OMP injects one the first time a
   tool call matches, subagents included; `claude-code/hooks/command-rules.sh`
   denies the first matching Bash call per session with the same text.
+- `omp/extensions/shell-guard.ts` feeds each command to the two
+  `claude-code/hooks/deny-*.sh` scripts through bash: Git for Windows' on
+  Windows, where a `.sh` file does not start and `bash` may be WSL's. Until
+  2026-12-26 a script that failed to start counted as "allowed", so the guard
+  did nothing there; now a command it cannot check is blocked, in Claude too
+  (exit 2). The scripts read the command through base64, since jq on Windows
+  writes LF as CRLF and dropping every CR hides a command after `\<CR>`.
+  `.gitattributes` keeps the scripts LF in a Windows checkout. Tests:
+  `node omp/extensions/shell-guard.test.ts` and
+  `claude-code/hooks/deny-shell-commands.test.sh`.
 - pstack policy (`claude-code/instructions/delivery.md`): autonomy up to
   the merge (edits, commits, push, force-push of the work's own branch,
   opening a PR/MR, fixing CI); merging and arming auto-merge wait for the
