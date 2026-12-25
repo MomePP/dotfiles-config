@@ -12,7 +12,7 @@
 
 set -uo pipefail
 
-# base64: jq on Windows writes every LF as CRLF.
+# base64: jq on Windows writes LF as CRLF, and stripping CRs would also drop the command's own.
 cmd=$(jq -j '.tool_input.command // "" | @base64' | base64 -d) || exit 2
 [ -n "$cmd" ] || exit 0
 
