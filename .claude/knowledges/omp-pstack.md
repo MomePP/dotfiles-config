@@ -81,8 +81,10 @@ instead (as #45 did for v0.9.157); the next run closes the sync PR as empty.
   `claude-code/hooks/deny-*.sh` scripts through bash: Git for Windows' on
   Windows, where a `.sh` file does not start and `bash` may be WSL's. Until
   2026-12-26 a script that failed to start counted as "allowed", so the guard
-  did nothing there; now a command it cannot check is blocked. `.gitattributes`
-  keeps the scripts LF in a Windows checkout. Tests:
+  did nothing there; now a command it cannot check is blocked, in Claude too
+  (exit 2). The scripts read the command through base64, since jq on Windows
+  writes LF as CRLF and dropping every CR hides a command after `\<CR>`.
+  `.gitattributes` keeps the scripts LF in a Windows checkout. Tests:
   `node omp/extensions/shell-guard.test.ts` and
   `claude-code/hooks/deny-shell-commands.test.sh`.
 - pstack policy (`claude-code/instructions/delivery.md`): autonomy up to

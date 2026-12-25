@@ -1,8 +1,7 @@
-// Runs the shell-guard extension on commands and checks what it blocks.
 // Usage: node omp/extensions/shell-guard.test.ts
 import assert from "node:assert/strict";
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
@@ -11,6 +10,7 @@ const hooks = join(home, ".config/claude-code/hooks");
 const installHooks = () => cpSync(join(import.meta.dirname, "../../claude-code/hooks"), hooks, { recursive: true });
 after(() => rmSync(home, { recursive: true, force: true }));
 
+process.env.SCOOP ??= join(homedir(), "scoop");
 process.env.HOME = process.env.USERPROFILE = home;
 const { default: shellGuard } = await import("./shell-guard.ts");
 

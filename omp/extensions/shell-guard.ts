@@ -1,7 +1,7 @@
 // Blocks denied shell commands, the OMP counterpart of the Claude Code
 // PreToolUse hooks. The matching rules live in those hooks' scripts, so both
 // agents share one definition: this feeds each script the command and blocks on
-// the first deny verdict.
+// the first deny verdict or failed check.
 //
 // Only tools that run commands are checked. edit/write are skipped, because a
 // file that merely mentions `git config user.email` is not a command.
@@ -16,7 +16,7 @@ const COMMAND_TOOLS = new Set(["bash", "eval"]);
 
 // Windows cannot start a .sh file, and the bash.exe on its PATH may be WSL's.
 const GIT_BASH = [
-	join(homedir(), "scoop/apps/git/current/bin/bash.exe"),
+	join(process.env.SCOOP ?? join(homedir(), "scoop"), "apps/git/current/bin/bash.exe"),
 	join(process.env.ProgramFiles ?? "C:/Program Files", "Git/bin/bash.exe"),
 ];
 const BASH = process.platform === "win32" ? GIT_BASH.find((path) => existsSync(path)) : "bash";

@@ -8,12 +8,12 @@
 # Those are what this catches. Reads (`git config --get user.email`) are allowed.
 #
 # stdin: PreToolUse JSON. stdout: deny verdict, or nothing when the command is fine.
-# Exits non-zero only when it could not check the command.
+# Exits 2, which blocks in Claude too, when it could not check the command.
 
 set -uo pipefail
 
-# tr: jq on Windows ends every line with CRLF.
-cmd=$(jq -r '.tool_input.command // ""' | tr -d '\r') || exit 1
+# base64: jq on Windows writes every LF as CRLF.
+cmd=$(jq -j '.tool_input.command // "" | @base64' | base64 -d) || exit 2
 [ -n "$cmd" ] || exit 0
 
 deny() {
@@ -23,7 +23,7 @@ deny() {
       permissionDecision: "deny",
       permissionDecisionReason: $reason
     }
-  }'
+  }' || exit 2
   exit 0
 }
 
